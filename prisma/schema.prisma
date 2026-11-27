@@ -1,0 +1,104 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum SplitType {
+  EQUAL
+  PERCENTAGE
+  EXACT
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  transactions  Transaction[]
+  ownedGroups   Group[]        @relation("GroupOwner")
+  memberships   GroupMember[]
+  paidExpenses  GroupExpense[] @relation("ExpensePayer")
+  expenseSplits ExpenseSplit[]
+
+  @@map("users")
+}
+
+model Transaction {
+  id            String          @id @default(uuid())
+  title         String
+  amountInCents Int             @map("amount_in_cents")
+  type          TransactionType
+  category      String
+  date          DateTime        @default(now())
+  userId        String          @map("user_id")
+  user          User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("transactions")
+}
+
+model Group {
+  id          String   @id @default(uuid())
+  name        String
+  description String?
+  ownerId     String   @map("owner_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  owner    User           @relation("GroupOwner", fields: [ownerId], references: [id])
+  members  GroupMember[]
+  expenses GroupExpense[]
+
+  @@map("groups")
+}
+
+model GroupMember {
+  id       String   @id @default(uuid())
+  groupId  String   @map("group_id")
+  userId   String   @map("user_id")
+  joinedAt DateTime @default(now()) @map("joined_at")
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, userId])
+  @@map("group_members")
+}
+
+model GroupExpense {
+  id           String    @id @default(uuid())
+  description  String
+  totalInCents Int       @map("total_in_cents")
+  splitType    SplitType @default(EQUAL) @map("split_type")
+  groupId      String    @map("group_id")
+  paidById     String    @map("paid_by_id")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  group  Group          @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  paidBy User           @relation("ExpensePayer", fields: [paidById], references: [id])
+  splits ExpenseSplit[]
+
+  @@map("group_expenses")
+}
+
+model ExpenseSplit {
+  id          String  @id @default(uuid())
+  expenseId   String  @map("expense_id")
+  userId      String  @map("user_id")
+  owedInCents Int     @map("owed_in_cents")
+  isPaid      Boolean @default(false) @map("is_paid")
+
+  expense GroupExpense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+  user    User         @relation(fields: [userId], references: [id])
+
+  @@map("expense_splits")
+}
